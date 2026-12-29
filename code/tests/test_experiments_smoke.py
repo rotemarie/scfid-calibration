@@ -107,3 +107,44 @@ def _tiny_adata(n):
         rng.random((n, 20), dtype=np.float32),
         var=pd.DataFrame(index=[f"G{i}" for i in range(20)]),
     )
+
+
+def test_null_panel_draws_only_from_the_pool_it_is_given():
+    """Null generators must not share cells with the reference.
+
+    If they do, their scFID is biased toward zero for a reason that has
+    nothing to do with the estimator, and the spread across them -- which
+    the proposal reports as the minimum resolvable difference -- is wrong.
+    """
+    from experiments.p3b_bias_spread import null_panel
+
+    rng = np.random.default_rng(0)
+    pool = rng.normal(size=(400, 4))
+    panel = null_panel(pool, rng)
+    pool_rows = {tuple(r) for r in pool}
+    for name, generated in panel.items():
+        assert {tuple(r) for r in generated} <= pool_rows, f"{name} escaped the pool"
+
+
+def test_build_panel_rejects_a_pool_overlapping_the_reference():
+    """The guard that makes the overlap mistake impossible to make."""
+    from experiments.p3b_bias_spread import build_panel
+
+    rng = np.random.default_rng(1)
+    everything = rng.normal(size=(400, 4))
+    reference = everything[:200]
+    overlapping_pool = everything[100:300]  # shares 100 cells with reference
+    with pytest.raises(ValueError, match="disjoint"):
+        build_panel(reference, overlapping_pool, severities=[0.5], rng=rng)
+
+
+def test_build_panel_accepts_disjoint_halves_and_includes_nulls():
+    from experiments.p3b_bias_spread import build_panel
+
+    rng = np.random.default_rng(2)
+    everything = rng.normal(size=(400, 4))
+    panel = build_panel(
+        everything[:200], everything[200:], severities=[0.5], rng=rng
+    )
+    assert any(name.startswith("null_") for name in panel)
+    assert any(name.startswith("collapse_") for name in panel)

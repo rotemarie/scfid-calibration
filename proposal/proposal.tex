@@ -220,18 +220,23 @@ true distance exactly zero --- alongside generators corrupted to a known degree.
 
 Two results follow (Fig.~\ref{fig:spread}). First, the four perfect generators,
 which are statistically indistinguishable by construction, receive scFID values
-spanning $2.30$ at $n=50$, falling to $0.28$ at $n=800$. That spread, not the
+spanning $2.32$ at $n=50$, falling to $0.19$ at $n=800$. That spread, not the
 height of the floor, is the MRD: it is the gap below which two models cannot be
-told apart for reasons unrelated to quality.
+told apart for reasons unrelated to quality. Note that it is of the same order
+as --- and at small $n$ far larger than --- the published gaps of $0.0046$ and
+$0.011$ this metric is used to support, once both are expressed in the same
+units.
 
-Second, and more damaging: at $n=50$ a generator whose variance has been shrunk
-by 25\% scores $48.5$, \textbf{better than every one of the four perfect
-generators} ($52.7$--$55.0$). At $n=100$ a 10\%-shrunk generator does the same.
-Under-dispersion partially cancels the estimator's positive bias in the
-covariance term, so the metric rewards mode collapse --- the exact failure mode
-that Mejia et al.~\cite{mejia2025} show these metrics are prone to. The effect
-disappears by $n=200$. The median condition at deployment granularity has 43
-cells.
+Second, and more damaging: at $n=50$ generators whose variance has been shrunk
+by 10\% and 25\% score $48.9 \pm 5.9$ and $49.1 \pm 7.8$, \textbf{below every
+one of the four perfect generators} ($52.8$--$55.2$). The margin is roughly
+three standard errors over 30 repetitions. The 10\%-shrunk generator remains
+the lowest-scoring of all at $n=100$ and $n=200$, by a shrinking margin; by
+$n=800$ the ordering is correct. Under-dispersion partially cancels the
+estimator's positive bias in the covariance term, so in this regime the metric
+rewards mode collapse --- the exact failure mode Mejia et al.~\cite{mejia2025}
+show these metrics are prone to. The median condition at deployment granularity
+has 43 cells.
 
 \begin{figure}[!tb]
 \centering

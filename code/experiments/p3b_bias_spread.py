@@ -54,17 +54,44 @@ SEVERITIES = [0.1, 0.25, 0.5, 1.0]
 SEED = 3
 
 
-def null_panel(reference: np.ndarray, rng: np.random.Generator) -> dict:
+def null_panel(pool: np.ndarray, rng: np.random.Generator, n_nulls: int = 4) -> dict:
     """Generators whose true distance to the reference is exactly zero.
 
-    Each is an independent draw from the same population, so any spread
-    between their scores is pure estimator behaviour -- no quality
-    difference is present to explain it.
+    Each is an independent draw from the pool, which must be disjoint from
+    the reference -- see `build_panel`, which enforces that.
     """
-    half = reference.shape[0] // 2
-    idx = rng.permutation(reference.shape[0])
-    pool = reference[idx[half:]]
-    return {f"null_{k}": pool[rng.permutation(pool.shape[0])] for k in range(4)}
+    return {
+        f"null_{k}": pool[rng.permutation(pool.shape[0])] for k in range(n_nulls)
+    }
+
+
+def build_panel(
+    reference: np.ndarray,
+    pool: np.ndarray,
+    severities: list[float],
+    rng: np.random.Generator,
+    kinds: tuple[str, ...] = ("noise", "collapse"),
+) -> dict:
+    """Null and corrupted generators, guaranteed disjoint from the reference.
+
+    The guard matters: if a null generator shares cells with the reference,
+    its scFID is pulled toward zero for a reason that is not the estimator,
+    and the spread across the nulls -- which we report as the minimum
+    resolvable difference -- is understated.
+    """
+    reference = np.asarray(reference, dtype=np.float64)
+    pool = np.asarray(pool, dtype=np.float64)
+    shared = {tuple(r) for r in reference} & {tuple(r) for r in pool}
+    if shared:
+        raise ValueError(
+            f"reference and pool must be disjoint; they share {len(shared)} cells"
+        )
+
+    panel = null_panel(pool, rng)
+    for kind in kinds:
+        for severity in severities:
+            panel[f"{kind}_{severity:g}"] = corrupt(pool, kind, severity, rng)
+    return panel
 
 
 def main(path: str) -> dict:
@@ -83,11 +110,9 @@ def main(path: str) -> dict:
     rng = np.random.default_rng(SEED)
     reference, pool = paired_null_samples(embedding, embedding.shape[0] // 2, rng)
 
-    # The panel: true-null generators plus graded corruptions of the pool.
-    generators = null_panel(embedding, rng)
-    for kind in ("noise", "collapse"):
-        for severity in SEVERITIES:
-            generators[f"{kind}_{severity:g}"] = corrupt(pool, kind, severity, rng)
+    # The panel: true-null generators plus graded corruptions, all drawn from
+    # the half of the data the reference does not use.
+    generators = build_panel(reference, pool, SEVERITIES, rng)
 
     rows = []
     for n in SAMPLE_SIZES:

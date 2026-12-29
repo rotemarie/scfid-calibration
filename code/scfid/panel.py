@@ -26,7 +26,6 @@ from __future__ import annotations
 
 import numpy as np
 
-from scfid.data import check_embedding
 from scfid.metric import scfid_detailed
 
 __all__ = ["bias_spread", "corrupt", "generator_panel"]
