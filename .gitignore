@@ -7,3 +7,6 @@ __pycache__/
 *.aux
 *.log
 *.out
+*.synctex.gz
+*.fls
+*.fdb_latexmk
