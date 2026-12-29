@@ -1,0 +1,344 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[margin=2.4cm]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{caption}
+\usepackage{capt-of}
+\usepackage[hidelinks]{hyperref}
+\usepackage{microtype}
+\usepackage{enumitem}
+
+\captionsetup{font=small,labelfont=bf}
+\setlist{nosep,leftmargin=*}
+
+\title{\vspace{-1.5cm}\bfseries Is scFID a Trustworthy Metric?\\
+\large Calibrating Fr\'echet Distance Evaluation for Single-Cell Generative Models}
+
+\author{Team 3 \\ \small Computational Oncology 2026--27}
+\date{\small\today}
+
+\begin{document}
+\maketitle
+\vspace{-0.8cm}
+
+%====================================================================
+\section{Background}
+%====================================================================
+
+C2S-Scale~\cite{rizvi2025} adapts large language models to single-cell
+transcriptomics by writing each cell as a ``cell sentence'': its gene symbols
+listed in descending order of expression, following the earlier Cell2Sentence
+framework~\cite{levine2024}. Because the models are generative, they do not
+only classify cells --- they produce new ones, conditioned on a cell type, a
+tissue, or a drug perturbation. That generative capacity carries the paper's
+most prominent result, a dual-context virtual screen over 4{,}266 compounds
+whose top novel hit, silmitasertib, was subsequently validated in the
+laboratory.
+
+Generated cells need a score. For this the authors introduce
+\emph{single-cell Fr\'echet Inception Distance} (scFID). Given embeddings of a
+real and a generated set of cells, scFID fits a multivariate Gaussian to each
+and returns the squared Fr\'echet (Wasserstein-2) distance between them:
+%
+\begin{equation}
+\mathrm{scFID} = \lVert \mu_r - \mu_g \rVert_2^2
+  + \operatorname{Tr}\!\left( \Sigma_r + \Sigma_g
+  - 2\left( \Sigma_r \Sigma_g \right)^{1/2} \right).
+\label{eq:scfid}
+\end{equation}
+%
+This is the Fr\'echet Inception Distance of Heusel et al.~\cite{heusel2017},
+standard in image generation, with scGPT~\cite{cui2024} substituted for the
+Inception network as the feature extractor.
+
+scFID is load-bearing in two distinct ways. It scores the paper's generative
+and perturbation-prediction results, and it supplies part of the reward signal
+during reinforcement-learning fine-tuning with GRPO. Conclusions about
+generative quality, and the training procedure itself, both rest on it.
+
+%====================================================================
+\section{The Gap}
+%====================================================================
+
+scFID has never been validated. It was introduced in the C2S-Scale preprint
+and adopted without an independent characterisation of its statistical
+behaviour. This matters because the metric it is derived from is known to be
+defective in specific, well-documented ways.
+
+\paragraph{FID is a biased estimator.} Equation~\ref{eq:scfid} is evaluated
+with a plug-in estimator: sample means and sample covariances substituted for
+population parameters. The matrix square root is nonlinear, so unbiased inputs
+do not yield an unbiased output. The resulting finite-sample bias has been
+measured at up to 60\% depending on sample size, feature dimension, and
+covariance structure~\cite{unbiasedfid2026}, and characterising its sample
+complexity remains an active research problem~\cite{sampleoptimal2026}.
+
+\paragraph{The bias is model-dependent, so rankings can invert.} The bias does
+not merely add a constant offset. Its magnitude depends on the model being
+evaluated, which means two generative models can be ranked in the wrong order
+for reasons unrelated to output quality~\cite{histofid2026}. A comparison
+table of scFID values across models is therefore not self-evidently
+interpretable.
+
+\paragraph{Single-cell embeddings aggravate both problems.} Two
+domain-specific reasons to expect scFID to behave worse than image-domain FID:
+
+\begin{itemize}
+  \item \textbf{The Gaussian assumption is severely violated.} Cell
+  embeddings are multimodal by construction --- discrete cell types form
+  discrete clusters. Fitting a single Gaussian across several well-separated
+  modes is a poor approximation, and no one has quantified the cost.
+  \item \textbf{Dimension exceeds sample size in realistic use.} scGPT
+  embeddings are 512-dimensional, while cell counts per condition in
+  perturbation benchmarks are frequently in the hundreds. When $d \geq n$ the
+  sample covariance is rank-deficient and the Gaussian the metric assumes is
+  not identifiable from the sample at all.
+\end{itemize}
+
+\paragraph{There is a direct precedent.} HistoFID~\cite{histofid2026}
+performed exactly this calibration analysis for pathology foundation models,
+demonstrating encoder-dependent bias and proposing sample-size matching as a
+control. The methodology is established; it has simply never been applied to
+single-cell data. This proposal follows that template.
+
+%====================================================================
+\section{Research Questions}
+%====================================================================
+
+\begin{description}
+  \item[RQ1] How large is scFID's finite-sample bias at the sample sizes and
+  embedding dimensions used in practice, and does it exceed the differences
+  between models that published comparisons rely on?
+  \item[RQ2] Does the ranking of generative models under scFID change when
+  the embedder is swapped (scGPT, Geneformer, scVI, PCA)? If so, scFID
+  measures a property of the embedder rather than of biological fidelity.
+  \item[RQ3] How badly does the single-Gaussian assumption fail on real cell
+  embeddings, and what does that failure cost in metric reliability?
+  \item[RQ4] Does scFID track biological severity? If cells are perturbed in
+  ways of known, graded magnitude, is scFID monotone in that magnitude?
+\end{description}
+
+%====================================================================
+\section{Preliminary Results}
+%====================================================================
+
+We implemented scFID from Equation~\ref{eq:scfid} and measured its behaviour
+under a null construction in which the correct answer is known exactly.
+
+\paragraph{Design.} Draw two disjoint samples of $n$ cells from a single
+distribution. Both samples are real cells from the same source, so the two
+underlying distributions are identical and the true Fr\'echet distance between
+them is exactly zero. Any value the estimator returns is error. We sweep $n$
+and the embedding dimension $d$, with 30 repetitions per setting.
+
+\paragraph{Caveat.} The results below use synthetic embeddings with
+single-cell-like structure --- a mixture of eight clusters standing in for cell
+types, with a power-law eigenvalue spectrum --- because the dataset hosts were
+unreachable from our sandbox. Replication on real data is the first task of
+the full study (Aim~1). The synthetic setting nonetheless provides a strong
+correctness check, since the estimator's theoretical behaviour is known there.
+
+\begin{figure}[!tb]
+\centering
+\includegraphics[width=\textwidth]{../code/figures/paper_null.pdf}
+\caption{\textbf{scFID is substantially nonzero when the true value is zero.}
+\textbf{(A)} Measured scFID between two samples drawn from one distribution,
+against sample size, at $d=50$. The log-log slope of $-1.00$ matches the
+$\Theta(1/n)$ rate predicted for the plug-in Fr\'echet estimator, confirming
+the implementation. \textbf{(B)} The same null quantity against embedding
+dimension at fixed $n=200$; open squares mark settings where the sample
+covariance is rank-deficient. Error bars are one standard deviation over 30 repetitions.}
+\label{fig:null}
+\end{figure}
+
+\paragraph{Finding 1: the null value is large and varies 52-fold with sample
+size.} At $n=25$ the estimator reports $\mathrm{scFID} = 3.10 \pm 0.41$; at
+$n=1300$ it reports $0.059 \pm 0.011$ (Table~\ref{tab:e1}). The true value is
+zero in every row. The measured log-log slope is $-0.998$, against the
+$\Theta(1/n)$ rate predicted by theory --- the agreement to three decimal
+places confirms that what we observe is the known estimator bias rather than
+an implementation error.
+
+The practical consequence: two models evaluated on conditions with different
+cell counts are not comparable, and an apparent difference in scFID of order
+$1$ is fully explainable by a difference in sample size alone.
+
+\begin{center}
+\small
+\begin{tabular}{rccc}
+\toprule
+$n$ & scFID (true value $=0$) & mean term & covariance term \\
+\midrule
+25   & $3.095 \pm 0.413$ & 0.697 & 2.398 \\
+50   & $1.619 \pm 0.267$ & 0.360 & 1.259 \\
+100  & $0.813 \pm 0.148$ & 0.156 & 0.657 \\
+200  & $0.411 \pm 0.074$ & 0.090 & 0.321 \\
+400  & $0.214 \pm 0.040$ & 0.048 & 0.167 \\
+800  & $0.101 \pm 0.018$ & 0.021 & 0.080 \\
+1300 & $0.059 \pm 0.011$ & 0.012 & 0.047 \\
+\bottomrule
+\end{tabular}
+\captionof{table}{Null scFID against sample size, $d=50$, 30 repetitions.
+The covariance term dominates the bias throughout.}
+\label{tab:e1}
+\end{center}
+
+\paragraph{Finding 2: the bias grows with dimension, but effective dimension
+is what governs it.} Holding $n=200$ and sweeping $d$, the null value rises
+from $0.179$ at $d=10$ to $1.370$ at $d=512$. The measured exponent over the
+full-rank region is $0.49$, far below the quadratic growth that isotropic
+theory predicts. The explanation is that the spectrum is steeply decaying: the
+participation ratio of our $d=512$ embedding is only $10.6$, so most nominal
+dimensions carry negligible variance.
+
+This yields a methodological contribution in its own right: \emph{effective}
+dimension, not nominal dimension, should be the quantity reported alongside
+any Fr\'echet-type score on single-cell embeddings. It also means the bias
+cannot be predicted from $d$ and $n$ alone without inspecting the spectrum.
+
+\paragraph{Finding 3: rank deficiency is reached in the operating regime.} At
+$d = 512$ and $n = 200$ --- scGPT's embedding width against a realistic
+per-condition cell count --- the sample covariance has rank at most $199$. The
+fitted Gaussian is degenerate, and $\Sigma_r \Sigma_g$ is singular. The metric
+still returns a number, with no warning that the quantity it purports to
+estimate is unidentifiable from the sample provided.
+
+%====================================================================
+\section{Research Plan}
+%====================================================================
+
+\paragraph{Aim 1 --- Replicate the null analysis on real data and real
+embedders (weeks 1--3).} Repeat the sweeps of Figure~\ref{fig:null} on public
+scRNA-seq datasets spanning tissues and protocols, embedded with scGPT
+(matching C2S-Scale), Geneformer, scVI and PCA. Deliverable: a bias surface
+over $(n, d, \text{embedder})$, and a table stating the minimum sample size at
+which scFID differences of a given magnitude become interpretable.
+
+\paragraph{Aim 2 --- Test rank stability across embedders (weeks 4--6).}
+Construct a panel of generators of graded, known quality --- real data,
+mildly corrupted data, strongly corrupted data, and cells generated by a
+released C2S-Scale checkpoint. Rank them under scFID using each embedder in
+turn. If rank order is not preserved, scFID is reporting the embedder's
+inductive bias rather than biological fidelity, which is a substantive finding
+given that scGPT is simultaneously the feature extractor and a competing
+baseline in the original paper.
+
+\paragraph{Aim 3 --- Quantify the Gaussian-assumption failure (weeks 7--8).}
+Measure multimodality in real cell embeddings and compare scFID against
+distribution distances that make no parametric assumption --- kernel MMD and
+sliced Wasserstein --- on the Aim~2 panel. Deliverable: a statement of when the
+Gaussian shortcut is and is not safe.
+
+\paragraph{Aim 4 --- Test biological validity and recommend corrections
+(weeks 9--12).} Apply perturbations of graded, known transcriptional severity
+and test whether scFID is monotone in severity. Then evaluate the available
+corrections: sample-size matching as in HistoFID~\cite{histofid2026},
+unbiased estimators~\cite{unbiasedfid2026}, and shrinkage covariance
+estimation for the $d > n$ regime. Deliverable: a concrete reporting protocol
+for Fr\'echet-type scores on single-cell data.
+
+%====================================================================
+\section{Expected Outcomes and Significance}
+%====================================================================
+
+The study is informative under either outcome, which is its principal
+methodological strength.
+
+If scFID proves well-behaved at the sample sizes actually used, C2S-Scale's
+generative claims are strengthened by an independent validation they currently
+lack, and the field gains a calibration curve for a metric that is being
+adopted without one.
+
+If scFID proves poorly behaved --- which our preliminary results suggest for
+small $n$ and high $d$ --- then two things follow. Published generative
+comparisons require re-examination under matched sample sizes. And, more
+consequentially, the GRPO reward signal that uses scFID has been optimising
+against a quantity partly determined by sample size rather than by biological
+fidelity, which bears directly on how the reinforcement-learning results
+should be read.
+
+Either way the deliverable is the same: a validated reporting protocol for a
+metric the single-cell field has begun to rely on.
+
+%====================================================================
+\section{Risks}
+%====================================================================
+
+\begin{itemize}
+  \item \textbf{scGPT embedding extraction may be awkward to reproduce.}
+  Mitigated by the pluggable embedder interface already implemented; PCA and
+  scVI results stand alone if scGPT proves difficult, and Aim~1 is designed to
+  compare embedders rather than depend on any one.
+  \item \textbf{Released C2S-Scale checkpoints may be impractical to run at
+  our compute scale.} Aims~1 and~3 require no generative model at all; Aim~2's
+  generator panel can be built from corrupted real data, with model-generated
+  cells as an enhancement rather than a dependency.
+  \item \textbf{The bias may prove negligible on real embeddings.} This is a
+  result, not a failure, and Aims~2--4 proceed unchanged.
+\end{itemize}
+
+%====================================================================
+\begin{thebibliography}{99}
+\small
+
+\bibitem{rizvi2025}
+S.~A. Rizvi, D.~Levine, \ldots, D.~van Dijk.
+\newblock Scaling Large Language Models for Next-Generation Single-Cell Analysis.
+\newblock \emph{bioRxiv} 2025.04.14.648850 (PMID 41279114).
+
+\bibitem{levine2024}
+D.~Levine, A.~H. de Oliveira Fonseca, J.~Ortega Caro, \ldots, R.~M. Dhodapkar.
+\newblock Cell2Sentence: Teaching Large Language Models the Language of Biology.
+\newblock 2024.
+
+\bibitem{heusel2017}
+M.~Heusel, H.~Ramsauer, T.~Unterthiner, B.~Nessler, S.~Hochreiter.
+\newblock GANs Trained by a Two Time-Scale Update Rule Converge to a Local Nash
+Equilibrium.
+\newblock \emph{NeurIPS}, 2017.
+
+\bibitem{cui2024}
+H.~Cui, C.~Wang, H.~Maan, \ldots, B.~Wang.
+\newblock scGPT: toward building a foundation model for single-cell multi-omics
+using generative AI.
+\newblock \emph{Nature Methods}, 2024.
+
+\bibitem{histofid2026}
+HistoFID: Calibrating Fr\'echet-distance evaluation across pathology foundation
+models.
+\newblock \emph{arXiv}:2607.20584.
+
+\bibitem{unbiasedfid2026}
+Unbiased Estimation of the Fr\'echet Inception Distance Between Gaussian Feature
+Distributions.
+\newblock \emph{arXiv}:2612.19971.
+
+\bibitem{sampleoptimal2026}
+Sample-Optimal Estimation of the Fr\'echet Inception Distance.
+\newblock \emph{arXiv}:2610.07114.
+
+\bibitem{attribution2026}
+F.~Rezaei Jafari, T.~Lazard, K.~Bouzid, \ldots, D.~Coelho de Castro.
+\newblock Attribution-based diagnostics for single-cell foundation models.
+\newblock \emph{arXiv}:2611.02335.
+
+\bibitem{palayew2025}
+S.~Palayew, B.~Wang, G.~Bader.
+\newblock Towards Applying Large Language Models to Complement Single-Cell
+Foundation Models.
+\newblock \emph{arXiv}:2507.10039.
+
+\bibitem{ahlmann2025}
+C.~Ahlmann-Eltze, W.~Huber, S.~Anders.
+\newblock Deep-learning-based gene perturbation effect prediction does not yet
+outperform simple linear baselines.
+\newblock \emph{Nature Methods}, 2025 (PMID 40759747).
+
+\end{thebibliography}
+
+\end{document}
