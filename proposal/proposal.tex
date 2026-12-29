@@ -112,6 +112,12 @@ the metric was shown to work, and a median of \textbf{43} where it is used.
 The exact correction is unavailable for \textbf{87\%} of the conditions at
 that second level.
 
+The same holds on the perturbation data. SciPlex3~\cite{srivatsan2020}
+(799{,}317 cells) splits into 753 compound-by-dose groups with a median of 974
+cells, 63\% of them below 1025; adding cell line, the level at which dose
+effects are actually compared, gives 2{,}259 groups with a median of 264 cells,
+of which \textbf{100\% fall below the threshold}.
+
 For single-cell data, nobody has measured this. HistoFID~\cite{histofid2026}
 did the equivalent calibration for pathology foundation models and found that
 the within-cohort floor varies 15 to 31 times across nine encoders, and that
@@ -259,6 +265,35 @@ by the median between-group distance, holding the sample size and the set of
 groups fixed. The ratio falls from $0.090$ at $n=50$ to $0.0069$ at $n=1025$.
 At the smaller size, 9\% of what scFID reports between two cell types is
 estimator error rather than biology.
+
+\paragraph{Finding 5: on real perturbation data, most of the value is floor.}
+SciPlex3 applies each compound across a dose series, which gives a severity
+scale known independently of the metric: a higher dose should sit further from
+vehicle control. Taking the five best-powered compounds and matching the number
+of cells across doses, no curve is monotone, and the median Spearman
+correlation between dose and scFID is $-0.30$
+(Fig.~\ref{fig:dose}). The reason is visible once the floor from Finding 1 is
+put beside it: at $n=50$ the median reported value is $68.1$ against a floor of
+$55.6$, so \textbf{82\% of what is reported is estimator error}, and at $n=100$
+it is 75\%. The dose signal is a small residue on top of a much larger bias.
+
+Three caveats, since this result is the least settled of the five. SciPlex3
+uses four doses per compound, so a rank correlation over four points is coarse
+and a single swap moves it a long way. We subsampled to 60{,}000 cells to keep
+PCA tractable on a laptop, which costs cells per dose. And several curves run
+\emph{downward}, which is biologically backwards and may indicate that
+high-dose cells, having lower complexity, produce a smaller covariance term.
+Settling that is the first task of Aim 2, not a conclusion we draw here.
+
+\begin{figure}[!tb]
+\centering
+\includegraphics[width=\textwidth]{../code/figures/fig5_dose_response.pdf}
+\caption{\textbf{scFID against drug dose on SciPlex3.} Five best-powered
+compounds, cells matched across doses. A metric tracking biological severity
+should rise from left to right. Dashed line: the null floor at the same $n$
+from Fig.~\ref{fig:floor}A.}
+\label{fig:dose}
+\end{figure}
 
 %====================================================================
 \section{Research Plan}

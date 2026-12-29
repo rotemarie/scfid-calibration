@@ -87,6 +87,32 @@ def check_embedding(x: np.ndarray) -> None:
         raise ValueError(f"embedding has {dead} zero-variance column(s)")
 
 
+def looks_like_raw_counts(adata, n_cells: int = 1000) -> bool:
+    """Whether the matrix holds raw counts rather than log-normalised values.
+
+    Counts are non-negative integers and run into the thousands; log1p of a
+    normalised count rarely exceeds about 10.  Both conditions must hold, so
+    a small all-integer log-scale matrix is not mistaken for counts.
+
+    This matters because scanpy's `seurat` HVG flavour assumes log-scale
+    input and applies expm1 internally: on raw counts that overflows to
+    infinity.  Guessing wrong in the other direction would log-transform
+    twice and quietly flatten the data, so the test is deliberately strict.
+    """
+    from scipy.sparse import issparse
+
+    x = adata.X[: min(n_cells, adata.shape[0])]
+    values = x.data if issparse(x) else np.asarray(x).ravel()
+    values = values[np.isfinite(values)]
+    if values.size == 0:
+        return False
+    return bool(
+        np.all(values >= 0)
+        and np.allclose(values, np.round(values))
+        and values.max() > 50
+    )
+
+
 def embed_pca(
     adata,
     n_dims: int = 50,
@@ -95,12 +121,17 @@ def embed_pca(
 ) -> np.ndarray:
     """Highly-variable-gene selection then PCA: the conventional pipeline.
 
-    Cheap, deterministic, and enough to characterise the estimator.  The
-    returned array is validated before it is handed back.
+    Cheap, deterministic, and enough to characterise the estimator.  Raw
+    count matrices are normalised and log-transformed first; matrices that
+    already carry log-normalised values are left alone.  The returned array
+    is validated before it is handed back.
     """
     import scanpy as sc
 
     a = adata.to_memory() if adata.isbacked else adata.copy()
+    if looks_like_raw_counts(a):
+        sc.pp.normalize_total(a, target_sum=1e4)
+        sc.pp.log1p(a)
     if n_top_genes is not None and n_top_genes < a.n_vars:
         sc.pp.highly_variable_genes(a, n_top_genes=n_top_genes)
         a = a[:, a.var.highly_variable].copy()

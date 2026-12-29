@@ -148,3 +148,39 @@ def test_build_panel_accepts_disjoint_halves_and_includes_nulls():
     )
     assert any(name.startswith("null_") for name in panel)
     assert any(name.startswith("collapse_") for name in panel)
+
+
+def test_is_control_never_treats_a_missing_label_as_control():
+    """A cell with no dose recorded is not a vehicle control.
+
+    SciPlex3 has 36,522 cells (4.6%) with no perturbation, dose or cell
+    line. Coercing those to the string "nan" and matching it as a control
+    silently contaminates the reference population that every dose is
+    compared against.
+    """
+    from experiments.p4_dose_response import _is_control
+
+    assert _is_control(0.0) is True
+    assert _is_control("vehicle") is True
+    assert _is_control(float("nan")) is False
+    assert _is_control("nan") is False
+    assert _is_control(None) is False
+
+
+def test_drop_unlabelled_removes_rows_with_any_missing_label():
+    import anndata as ad
+    import pandas as pd
+
+    from experiments.p4_dose_response import drop_unlabelled
+
+    obs = pd.DataFrame(
+        {
+            "perturbation": ["A", "B", None, "D"],
+            "dose_value": [1.0, 2.0, 3.0, None],
+            "cell_line": ["X", "Y", "Z", "W"],
+        }
+    )
+    adata = ad.AnnData(X=np.zeros((4, 3), dtype=np.float32), obs=obs)
+    kept = drop_unlabelled(adata, ["perturbation", "dose_value", "cell_line"])
+    assert kept.n_obs == 2
+    assert list(kept.obs["perturbation"]) == ["A", "B"]

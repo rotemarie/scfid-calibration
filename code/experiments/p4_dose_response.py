@@ -96,7 +96,31 @@ def dose_curve(
 
 
 def _is_control(dose) -> bool:
-    return str(dose) in {"0", "0.0", "control", "vehicle", "nan"}
+    """Whether this dose label marks a vehicle control.
+
+    A missing label is NOT a control.  SciPlex3 carries 36,522 cells with no
+    perturbation, dose or cell line recorded; treating those as vehicle would
+    contaminate the reference that every dose is measured against, and the
+    contamination would be invisible in the output.  Unlabelled cells are
+    dropped by `drop_unlabelled` instead.
+    """
+    if dose is None:
+        return False
+    if isinstance(dose, float) and np.isnan(dose):
+        return False
+    return str(dose).strip().lower() in {"0", "0.0", "control", "vehicle", "dmso"}
+
+
+def drop_unlabelled(adata, cols: list):
+    """Keep only cells with a value in every one of `cols`."""
+    obs = adata.obs
+    keep = np.ones(adata.n_obs, dtype=bool)
+    for col in cols:
+        if col is not None and col in obs.columns:
+            keep &= ~obs[col].isna().to_numpy()
+    # A view, not a copy: in backed mode copying needs a filename, and the
+    # caller materialises once when it subsamples.
+    return adata[keep] if keep.sum() < adata.n_obs else adata
 
 
 def _ordered_doses(dose_labels: np.ndarray) -> list:
@@ -129,6 +153,18 @@ def main(path: str) -> dict:
         print(
             f"  {name:24s} groups={row['n_groups']:5d} median={row['median']:8.1f} "
             f"<1025={row['frac_below']['1025']:.0%}",
+            flush=True,
+        )
+
+    # Drop cells with any label missing BEFORE subsampling, so the cell
+    # budget is spent on usable cells and no unlabelled cell can be read as
+    # a vehicle control.
+    before = adata.n_obs
+    adata = drop_unlabelled(adata, [drug_col, dose_col, line_col])
+    if adata.n_obs < before:
+        print(
+            f"  dropped {before - adata.n_obs:,} cells with a missing label "
+            f"({adata.n_obs:,} remain)",
             flush=True,
         )
 

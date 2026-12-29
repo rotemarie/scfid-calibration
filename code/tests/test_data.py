@@ -68,3 +68,41 @@ def test_condition_counts_groups_by_multiple_keys():
         ("a", "y"): 1,
         ("b", "x"): 1,
     }
+
+
+def test_embed_pca_handles_raw_count_matrices():
+    """Raw counts must be normalised before HVG selection.
+
+    scanpy's seurat flavour assumes log-scale input and calls expm1
+    internally; on raw counts that overflows to infinity. The Conde atlas
+    ships log-normalised so this never surfaced, but SciPlex3 ships counts.
+    Silently feeding counts through would produce either a crash or, worse,
+    a meaningless embedding that still yields scFID numbers.
+    """
+    import anndata as ad
+
+    from scfid.data import embed_pca
+
+    rng = np.random.default_rng(0)
+    counts = rng.poisson(5.0, size=(200, 300)).astype(np.int64)
+    counts[:, 0] = rng.integers(500, 4000, size=200)  # a gene big enough to overflow
+    adata = ad.AnnData(X=counts.astype(np.float32))
+
+    embedding = embed_pca(adata, n_dims=10, n_top_genes=100, seed=0)
+
+    assert embedding.shape == (200, 10)
+    assert np.isfinite(embedding).all()
+
+
+def test_looks_like_raw_counts_distinguishes_the_two_cases():
+    from scfid.data import looks_like_raw_counts
+
+    import anndata as ad
+
+    rng = np.random.default_rng(1)
+    counts = rng.poisson(8.0, size=(50, 20)).astype(np.float32)
+    counts[:, 0] = 900.0
+    assert looks_like_raw_counts(ad.AnnData(X=counts)) is True
+
+    lognorm = rng.uniform(0.0, 8.0, size=(50, 20)).astype(np.float32)
+    assert looks_like_raw_counts(ad.AnnData(X=lognorm)) is False
