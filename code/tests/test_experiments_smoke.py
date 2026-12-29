@@ -68,3 +68,42 @@ def test_between_scale_uses_same_n_for_every_group():
     assert out["n_groups"] == 3
     assert out["n_comparisons"] == 3
     assert out["n"] == 150
+
+
+from experiments.p4_dose_response import dose_curve, spearman_monotonicity
+
+
+def test_dose_curve_uses_equal_n_at_every_dose():
+    rng = np.random.default_rng(0)
+    emb = rng.normal(size=(2000, 5))
+    doses = np.array(["ctrl"] * 800 + ["d1"] * 700 + ["d2"] * 500)
+    curve = dose_curve(emb, doses, doses == "ctrl", n=200, n_reps=5, rng=rng)
+    assert {row["n"] for row in curve} == {200}
+
+
+def test_monotonicity_is_one_for_increasing_separation():
+    curve = [
+        {"dose": "d1", "scfid": 0.1},
+        {"dose": "d2", "scfid": 0.5},
+        {"dose": "d3", "scfid": 0.9},
+    ]
+    assert spearman_monotonicity(curve) == pytest.approx(1.0)
+
+
+def test_embed_scgpt_rejects_wrong_output_shape(monkeypatch):
+    # The contract downstream code relies on: (n_cells, 512), finite.
+    import scfid.embedders as emb
+
+    monkeypatch.setattr(emb, "_forward", lambda *a, **k: np.zeros((5, 7)))
+    with pytest.raises(ValueError, match="512"):
+        emb.embed_scgpt(_tiny_adata(5), checkpoint="dummy", device="cpu")
+
+
+def _tiny_adata(n):
+    import anndata as ad
+
+    rng = np.random.default_rng(0)
+    return ad.AnnData(
+        rng.random((n, 20), dtype=np.float32),
+        var=pd.DataFrame(index=[f"G{i}" for i in range(20)]),
+    )
