@@ -53,7 +53,11 @@ and returns the squared Fr\'echet (Wasserstein-2) distance between them:
 %
 This is the Fr\'echet Inception Distance of Heusel et al.~\cite{heusel2017},
 standard in image generation, with scGPT~\cite{cui2024} substituted for the
-Inception network as the feature extractor.
+Inception network as the feature extractor. scGPT is a transformer foundation
+model pretrained on tens of millions of human cells that maps a cell's
+gene-expression profile to a fixed 512-dimensional vector; that width is
+$d$ throughout what follows, and it is what sets the sample-size threshold in
+Section~2.
 
 scFID carries real weight in the paper. It scores the perturbation benchmarks
 in Figures~6C and~6E, it is the metric by which the GRPO reinforcement-learning
