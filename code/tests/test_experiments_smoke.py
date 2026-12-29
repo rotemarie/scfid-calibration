@@ -36,3 +36,35 @@ def test_effective_dimension_is_small_for_one_dominant_component():
     rng = np.random.default_rng(2)
     x = rng.normal(size=(20000, 8)) * np.array([100.0] + [0.01] * 7)
     assert effective_dimension(x) < 1.5
+
+
+from experiments.p3_normalised_floor import normalised_floor
+
+
+def test_normalised_floor_is_small_when_groups_are_well_separated():
+    rng = np.random.default_rng(0)
+    a = rng.normal(size=(1000, 5))
+    b = rng.normal(size=(1000, 5)) + 20.0
+    emb = np.vstack([a, b])
+    labels = np.array(["a"] * 1000 + ["b"] * 1000)
+    assert normalised_floor(emb, labels, n=200, n_reps=10, rng=rng) < 0.05
+
+
+def test_normalised_floor_approaches_one_when_groups_are_identical():
+    rng = np.random.default_rng(1)
+    emb = rng.normal(size=(2000, 5))
+    labels = np.array(["a"] * 1000 + ["b"] * 1000)
+    assert normalised_floor(emb, labels, n=200, n_reps=10, rng=rng) > 0.5
+
+
+def test_between_scale_uses_same_n_for_every_group():
+    from experiments.p3_normalised_floor import between_scale
+
+    rng = np.random.default_rng(4)
+    emb = rng.normal(size=(900, 4))
+    labels = np.array(["a"] * 400 + ["b"] * 300 + ["c"] * 200)
+    out = between_scale(emb, labels, n=150, rng=rng)
+    # 3 groups all qualify at n=150 -> 3 pairwise comparisons
+    assert out["n_groups"] == 3
+    assert out["n_comparisons"] == 3
+    assert out["n"] == 150
