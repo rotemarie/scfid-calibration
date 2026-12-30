@@ -80,11 +80,14 @@ def decimal_log_axis(ax, values) -> None:
     ax.tick_params(axis="x", which="minor", length=0)
 
 
-def save(fig, stem: str, provenance: str = "") -> None:
+def save(fig, stem: str, provenance: str = "", reserve: float = 0.045) -> None:
+    """Write the figure.  `reserve` is the fraction of height kept free at
+    the bottom, for the provenance line and anything placed below the axes
+    such as a shared legend."""
     FIGURES.mkdir(parents=True, exist_ok=True)
     if provenance:
         fig.text(0.005, 0.005, provenance, fontsize=6, color=QUIET, va="bottom")
-        fig.tight_layout(pad=0.6, rect=(0, 0.045, 1, 1))
+        fig.tight_layout(pad=0.6, rect=(0, reserve, 1, 1))
         return _write(fig, stem)
     fig.tight_layout(pad=0.6)
     return _write(fig, stem)
@@ -119,13 +122,16 @@ def figure_resolution_gap(p0: dict) -> None:
     ax1.set_xscale("log")
     ax1.set_xlabel("median cells per group")
     ax1.axvline(1025, linestyle="--", linewidth=1.2, color=ACCENT)
+    # Sits in the empty gap between the lower two bars, left of the line:
+    # anywhere below the bottom bar collides with the x tick labels.
     ax1.text(
-        1025 * 1.1,
-        len(rows) - 0.4,
-        "n = 2d+1 = 1025\n(exact correction\nneeds this)",
+        1025 * 0.88,
+        1.5,
+        "n = 2d+1 = 1025\n(exact correction needs this)",
         fontsize=6.8,
         color=ACCENT,
         va="center",
+        ha="right",
     )
     for pos, median in zip(positions, medians):
         ax1.text(median * 1.15, pos, f"{median:,.0f}", va="center", fontsize=7.5)
@@ -264,7 +270,12 @@ def figure_bias_spread(p3b: dict, p3: dict | None) -> None:
     ax1.set_ylabel("scFID")
     ax1.set_title("A.  Collapse can beat perfection", loc="left", fontweight="bold")
     ax1.grid(True, which="both", linewidth=0.4, alpha=0.35)
-    ax1.legend(frameon=False, loc="upper right", fontsize=6.8)
+    # Opaque box: the swatches sit over the data region and a borderless
+    # legend makes them read as stray points.
+    ax1.legend(
+        loc="upper right", fontsize=6.8, frameon=True, framealpha=1.0,
+        edgecolor="none", facecolor="white",
+    )
 
     # Panel B: the spread across true-null generators, which is the MRD.
     spreads = np.array([r["null_spread"] for r in rows], dtype=float)
@@ -304,24 +315,67 @@ def figure_normalised(p3: dict) -> None:
     save(fig, "fig4_normalised_floor", p3["provenance"])
 
 
-def figure_dose(p4: dict) -> None:
-    """Dose-response monotonicity at matched n."""
+def figure_dose(p4: dict, p1: dict | None = None) -> None:
+    """Dose-response monotonicity at matched n.
+
+    One panel per sample size, so the ten curves do not overplot, with the
+    null floor at that same n drawn in.  The floor is the point of the
+    figure: most of the height of every curve is estimator error, not dose.
+    """
     curves = p4.get("curves", [])
     if not curves:
         return
-    fig, ax = plt.subplots(figsize=(WIDTH / 2, 2.5))
-    for entry in curves:
-        values = [row["scfid"] for row in entry["curve"]]
-        ax.plot(
-            range(len(values)), values, "o-", markersize=4, linewidth=1.3,
-            label=f"{entry['drug'][:16]} (n={entry['n']})", alpha=0.85,
-        )
-    ax.set_xlabel("dose (increasing)")
-    ax.set_ylabel("scFID to vehicle control")
-    ax.set_title("Dose response at matched $n$", loc="left", fontweight="bold")
-    ax.grid(True, linewidth=0.4, alpha=0.35)
-    ax.legend(frameon=False, fontsize=6.2, ncol=2)
-    save(fig, "fig5_dose_response", p4["provenance"])
+
+    floors = {}
+    if p1:
+        floors = {row["n"]: row["mean"] for row in p1.get("rows", [])}
+
+    sizes = sorted({entry["n"] for entry in curves})
+    drugs = sorted({entry["drug"] for entry in curves})
+    colours = plt.get_cmap("tab10").colors
+    by_drug = {drug: colours[i % 10] for i, drug in enumerate(drugs)}
+
+    doses = [row["dose"] for row in curves[0]["curve"]]
+    tick_labels = [f"{float(d):g}" for d in doses]
+
+    fig, axes = plt.subplots(
+        1, len(sizes), figsize=(WIDTH, 2.5), sharex=True, sharey=True
+    )
+    axes = np.atleast_1d(axes)
+
+    for ax, n in zip(axes, sizes):
+        for entry in (e for e in curves if e["n"] == n):
+            values = [row["scfid"] for row in entry["curve"]]
+            ax.plot(
+                range(len(values)), values, "o-", markersize=3.2, linewidth=1.2,
+                color=by_drug[entry["drug"]], label=entry["drug"], alpha=0.9,
+            )
+        if n in floors:
+            ax.axhline(
+                floors[n], linestyle="--", linewidth=1.1, color="0.35", zorder=0
+            )
+            ax.text(
+                len(doses) - 1, floors[n], " null floor ", fontsize=6,
+                color="0.35", va="bottom", ha="right",
+            )
+        ax.set_xticks(range(len(doses)))
+        ax.set_xticklabels(tick_labels)
+        ax.set_xlabel("dose (nM)")
+        ax.set_title(f"$n = {n}$ cells per dose", loc="left", fontsize=8.5)
+        ax.grid(True, linewidth=0.4, alpha=0.3)
+    axes[0].set_ylabel("scFID to vehicle")
+    axes[0].set_ylim(bottom=0)
+
+    handles = [
+        plt.Line2D([], [], color=by_drug[d], marker="o", markersize=3.2,
+                   linewidth=1.2, label=d)
+        for d in drugs
+    ]
+    fig.legend(
+        handles=handles, frameon=False, fontsize=6.5, ncol=len(drugs),
+        loc="lower center", bbox_to_anchor=(0.5, 0.055),
+    )
+    save(fig, "fig5_dose_response", p4["provenance"], reserve=0.17)
 
 
 def main() -> int:
@@ -342,7 +396,7 @@ def main() -> int:
     if p3:
         figure_normalised(p3)
     if p4:
-        figure_dose(p4)
+        figure_dose(p4, p1)
 
     print("done.", flush=True)
     return 0
