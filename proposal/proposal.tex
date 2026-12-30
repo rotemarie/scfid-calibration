@@ -190,36 +190,26 @@ evaluation has a median of 43.}
 \label{tab:gap}
 \end{center}
 
-\paragraph{Finding 1: the error is large, and shrinks as predicted.}
-Two separate samples drawn from one real population are the same distribution,
-so the true distance is zero and whatever scFID returns is error. At $d=50$ it
-returns $91.9 \pm 19.7$ at $n=25$, falling to $1.02 \pm 0.10$ at $n=3200$
-(Fig.~\ref{fig:floor}A). The slope on log axes is $-0.939$, matching the
-$\Theta(d^2/n)$ rate of~\cite{sampleoptimal2026}. The covariance term dominates
-at every sample size we tested.
+\begin{enumerate}[label=\textbf{\arabic*.}, leftmargin=1.6em, itemsep=5pt]
 
-\paragraph{Finding 2: what matters is effective dimension, not nominal.}
-Holding $n=200$ and varying $d$, the value rises from $2.60$ at $d=10$ to
-$422.9$ at $d=512$, with an exponent of $1.29$. That is below the quadratic
-growth theory predicts for isotropic data, because real embeddings have a
-decaying spectrum. By the standard measure of effective dimension, the 512
-dimensional embedding behaves like 189, roughly a third of its nominal width.
-One practical consequence: once $d \geq 200$ with $n=200$, the sample
-covariance is rank-deficient and the fitted Gaussian is not well defined, yet
-\textbf{the metric returns a number anyway, with no warning}.
+\item \textbf{The error is large, and what drives it is effective dimension,
+not nominal width.} Two separate samples drawn from one real population are
+the same distribution, so the true distance is zero and whatever scFID returns
+is error. At $d=50$ it returns $91.9 \pm 19.7$ at $n=25$, falling to
+$1.02 \pm 0.10$ at $n=3200$ (Fig.~\ref{fig:floor}A). The slope on log axes is
+$-0.939$, matching the $\Theta(d^2/n)$ rate of~\cite{sampleoptimal2026}, and
+the covariance term dominates at every sample size we tested. Holding $n=200$
+and varying $d$ instead, the value rises from $2.60$ at $d=10$ to $422.9$ at
+$d=512$, with an exponent of $1.29$ (Fig.~\ref{fig:floor}B). That is below the
+quadratic growth theory predicts for isotropic data, because real embeddings
+have a decaying spectrum: by the standard measure, the 512 dimensional
+embedding behaves like 189. One practical consequence of the sweep is that
+once $d \geq 200$ with $n=200$, the sample covariance is rank-deficient and
+the fitted Gaussian is not well defined, yet \textbf{the metric returns a
+number anyway, with no warning}.
 
-\begin{figure}[!tb]
-\centering
-\includegraphics[width=0.82\textwidth]{../code/figures/fig2_floor.pdf}
-\caption{\textbf{What scFID reports when the true answer is zero.}
-\textbf{(A)} Against sample size, at $d=50$. \textbf{(B)} Against embedding
-dimension, at $n=200$; open squares mark rank-deficient settings. Error bars
-are one standard deviation over 30 repetitions.}
-\label{fig:floor}
-\end{figure}
-
-\paragraph{Finding 3: the error does not cancel, and collapse can beat
-perfection.} The obvious objection to Findings 1 and 2 is that a systematic
+\item \textbf{The error does not cancel between generators, and collapse can
+beat perfection.} The obvious objection to Finding 1 is that a systematic
 error should cancel when two models are scored against the same reference. It
 does not, because the size of the error depends on the covariance of the thing
 being scored, which differs between models. We tested this by scoring four
@@ -232,7 +222,7 @@ generators, identical by construction, receive scFID values spanning $2.32$ at
 $n=50$ and $0.19$ at $n=800$. That spread, rather than the height of the error,
 is what limits resolution: it is the gap below which two models cannot be
 distinguished for any reason connected to quality. These are PCA units and so
-cannot be set against a published value directly; Finding 6 makes that
+cannot be set against a published value directly; Finding 4 makes that
 comparison in scGPT's own units.
 
 Second, and worse: at $n=50$, generators with 10\% and 25\% of their variance
@@ -246,6 +236,84 @@ pays a generator for collapsing. That is the failure mode Mejia et
 al.~\cite{mejia2025} show these metrics invite. The median condition at the
 level scFID is reported has 43 cells.
 
+\item \textbf{On real perturbation data, most of the reported value is floor.}
+SciPlex3 applies each compound across a dose series, which gives a severity
+scale known independently of the metric: a higher dose should sit further from
+vehicle control. Taking the five best-powered compounds and matching the number
+of cells across doses, no curve is monotone, and the median Spearman
+correlation between dose and scFID is $-0.30$ (Fig.~\ref{fig:dose}). The reason
+is visible once the floor from Finding 1 is put beside it: at $n=50$ the median
+reported value is $68.1$ against a floor of $55.6$, so \textbf{82\% of what is
+reported is estimator error}, and at $n=100$ it is 75\%. The dose signal is a
+small residue on top of a much larger bias.
+
+Three caveats, since this result is the least settled of the four. SciPlex3
+uses four doses per compound, so a rank correlation over four points is coarse
+and a single swap moves it a long way. We subsampled to 60{,}000 cells to keep
+PCA tractable on a laptop, which costs cells per dose. And several curves run
+\emph{downward}, which is biologically backwards and may indicate that
+high-dose cells, having lower complexity, produce a smaller covariance term.
+Settling that is the first task of Aim 2, not a conclusion we draw here.
+
+\item \textbf{In scGPT's own units, the floor is larger than the published
+gaps.} Findings 1 to 3 are in PCA units, which cannot be set against a
+published number. So we embedded 60{,}000 atlas cells with the official
+whole-human scGPT checkpoint on a GPU (24{,}088 of 35{,}469 genes matched the
+model vocabulary) and repeated the null construction of Finding 1 within the
+largest cell type. The floor is $0.0194$ at $n=25$, $0.0120$ at $n=50$,
+$0.0071$ at $n=100$, $0.0037$ at $n=200$ and $0.0008$ at $n=1025$
+(Table~\ref{tab:scgpt}). It exceeds both published gaps up to $n=50$ and the
+$0.0046$ gap up to $n=100$; only beyond roughly 150 cells does it fall below
+both. The median group at the resolution scFID is actually reported has 43
+cells (Table~\ref{tab:gap}). So where the metric is deployed, a difference the
+size of the published ones is smaller than what it returns when there is
+nothing to measure.
+
+One qualification, which cuts against our own framing: in scGPT space the
+effective dimension is $9.3$, not the $189$ we measured for PCA, so the
+$\Theta(d^2/n)$ argument is much weaker here than $d=512$ suggests. The floor
+is nonetheless the size reported, measured rather than predicted, and the
+comparison does not rest on the theory.
+
+Finally, a unit-free form of the floor makes these numbers portable. Following
+HistoFID~\cite{histofid2026}, we divide the median within-group error by the
+median between-group distance at fixed sample size and group set. In PCA the
+ratio falls from $0.090$ at $n=50$ to $0.0069$ at $n=1025$; at $n=1025$ in
+scGPT units it is $0.0073$. Two embeddings of very different scale and
+anisotropy agree to within 6\%, which is the property the normalisation needs
+if it is to carry between embedders (Aims 2 and 4).
+
+\end{enumerate}
+
+\begin{table}[!tb]
+\centering
+\begin{tabular}{rrl}
+\toprule
+$n$ & scFID (true value $0$) & exceeds \\
+\midrule
+25   & $0.0194 \pm 0.0037$ & both gaps \\
+50   & $0.0120 \pm 0.0018$ & both gaps \\
+100  & $0.0071 \pm 0.0014$ & the $0.0046$ gap \\
+200  & $0.0037 \pm 0.0005$ & neither \\
+1025 & $0.0008 \pm 0.0001$ & neither \\
+\bottomrule
+\end{tabular}
+\caption{The null floor in scGPT units, against the two gaps the paper
+reports: $0.0046$ between GRPO and SFT (Fig.~6D) and $0.011$ between the 410M
+and 1B models (Fig.~6E).}
+\label{tab:scgpt}
+\end{table}
+
+\begin{figure}[!tb]
+\centering
+\includegraphics[width=0.82\textwidth]{../code/figures/fig2_floor.pdf}
+\caption{\textbf{What scFID reports when the true answer is zero.}
+\textbf{(A)} Against sample size, at $d=50$. \textbf{(B)} Against embedding
+dimension, at $n=200$; open squares mark rank-deficient settings. Error bars
+are one standard deviation over 30 repetitions.}
+\label{fig:floor}
+\end{figure}
+
 \begin{figure}[!tb]
 \centering
 \includegraphics[width=0.82\textwidth]{../code/figures/fig3_bias_spread.pdf}
@@ -256,34 +324,6 @@ better than all four. \textbf{(B)} Spread across the four perfect generators,
 which is what sets the resolution limit.}
 \label{fig:spread}
 \end{figure}
-
-\paragraph{Finding 4: a unit-free floor makes values portable.}
-scFID depends on the scale of the embedding, so a value measured in PCA units
-cannot be compared with one published in scGPT units. Following
-HistoFID~\cite{histofid2026}, we report the median within-group error divided
-by the median between-group distance, holding the sample size and the set of
-groups fixed. The ratio falls from $0.090$ at $n=50$ to $0.0069$ at $n=1025$.
-At the smaller size, 9\% of what scFID reports between two cell types is
-estimator error rather than biology.
-
-\paragraph{Finding 5: on real perturbation data, most of the value is floor.}
-SciPlex3 applies each compound across a dose series, which gives a severity
-scale known independently of the metric: a higher dose should sit further from
-vehicle control. Taking the five best-powered compounds and matching the number
-of cells across doses, no curve is monotone, and the median Spearman
-correlation between dose and scFID is $-0.30$
-(Fig.~\ref{fig:dose}). The reason is visible once the floor from Finding 1 is
-put beside it: at $n=50$ the median reported value is $68.1$ against a floor of
-$55.6$, so \textbf{82\% of what is reported is estimator error}, and at $n=100$
-it is 75\%. The dose signal is a small residue on top of a much larger bias.
-
-Three caveats, since this result is the least settled of the five. SciPlex3
-uses four doses per compound, so a rank correlation over four points is coarse
-and a single swap moves it a long way. We subsampled to 60{,}000 cells to keep
-PCA tractable on a laptop, which costs cells per dose. And several curves run
-\emph{downward}, which is biologically backwards and may indicate that
-high-dose cells, having lower complexity, produce a smaller covariance term.
-Settling that is the first task of Aim 2, not a conclusion we draw here.
 
 \begin{figure}[!tb]
 \centering
@@ -296,81 +336,60 @@ height of every curve sits above it.}
 \label{fig:dose}
 \end{figure}
 
-\paragraph{Finding 6: in scGPT's own units, the floor is larger than the
-published gaps.} Findings 1 to 5 are in PCA units, which cannot be set
-against a published number. So we embedded 60{,}000 atlas cells with the
-official whole-human scGPT checkpoint on a GPU (24{,}088 of 35{,}469 genes
-matched the model vocabulary) and repeated the null construction of Finding 1
-within the largest cell type.
+\paragraph{What this adds up to.} At the sample sizes where scFID is actually
+reported, most of what it returns is estimator error rather than biology, and
+that holds in PCA units and in scGPT's own units alike. The error does not
+cancel when two models are compared, so it limits model-against-model claims
+and not merely absolute values, and in the range that matters it can rank a
+collapsed generator above a perfect one. Measured in the paper's own units,
+the floor at those sample sizes is larger than the two gaps the paper's finer
+conclusions rest on.
 
-\begin{center}
-\begin{tabular}{rrl}
-\toprule
-$n$ & scFID (true value $0$) & exceeds \\
-\midrule
-25   & $0.0194 \pm 0.0037$ & both gaps \\
-50   & $0.0120 \pm 0.0018$ & both gaps \\
-100  & $0.0071 \pm 0.0014$ & the $0.0046$ gap \\
-200  & $0.0037 \pm 0.0005$ & neither \\
-1025 & $0.0008 \pm 0.0001$ & neither \\
-\bottomrule
-\end{tabular}
-\captionof{table}{The null floor in scGPT units, against the two gaps the
-paper reports: $0.0046$ between GRPO and SFT (Fig.~6D) and $0.011$ between the
-410M and 1B models (Fig.~6E).}
-\label{tab:scgpt}
-\end{center}
-
-Only beyond roughly 150 cells does the floor fall below both gaps. The median
-group at the resolution scFID is actually reported has 43 cells
-(Table~\ref{tab:gap}). So where the metric is deployed, a difference the size
-of the published ones is smaller than what it returns when there is nothing to
-measure.
-
-One qualification, which cuts against our own framing: in scGPT space the
-effective dimension is $9.3$, not the $189$ we measured for PCA, so the
-$\Theta(d^2/n)$ argument is much weaker here than $d=512$ suggests. The floor
-is nonetheless the size reported, measured rather than predicted, and the
-comparison does not rest on the theory. Separately, the unit-free ratio of
-Finding 4 is $0.0073$ at $n=1025$ in scGPT units against $0.0069$ in PCA
-units: two embeddings of very different scale and anisotropy agreeing to
-within 6\%, which is evidence the normalisation proposed in Aim 3 travels
-between embedders.
+What this does \emph{not} show is that scFID is broken. Its large separations
+are safe by a wide margin, and its published validation stands at the
+resolution it was run at. The problem is narrower and more fixable: the metric
+is being read at a resolution where nobody has established that it has any.
+What is missing is not a replacement metric but a calibration, a way to report
+the floor alongside the value, and a test of which corrections survive at
+realistic cell counts. That is what the four aims below do.
 
 %====================================================================
 \section{Research Plan}
 %====================================================================
 
-\paragraph{Aim 1: the error and the resolution limit (months 1-3; RQ1).}
-Finding 6 establishes the floor in scGPT space on one dataset. Aim 1 extends
-that sweep across datasets (the immune atlas, SciPlex3~\cite{srivatsan2020},
-CINEMA-OT~\cite{dong2023}) and the full atlas rather than a 60{,}000-cell
-subset, and tests how the floor varies with cell type and tissue rather than
-within the single largest population. Deliverable: a table giving, for a
-stated number of cells per condition, the smallest scFID difference that can
-be believed.
+The four aims run in sequence over one year, each building on the one before.
+Numbers below refer to them as Aim 1 to Aim 4.
 
-\paragraph{Aim 2: embedder dependence and biological response (months 4-6;
-RQ2).} Rank a panel of generators of graded quality under scGPT, Geneformer,
-scVI and PCA in turn, and test whether dividing by each embedder's own floor
-restores a stable ranking. Then use SciPlex3's dose series as an independent
-severity scale: a metric that measures biological fidelity should rise with
-dose. Cytotoxic compounds kill cells, so higher doses have fewer of them; every
-dose is therefore subsampled to a common $n$ and the curve repeated at several
-$n$. Worth stating once: scGPT is both the feature extractor for scFID and one
-of the baselines it is used to beat.
+\begin{enumerate}[label=\textbf{\arabic*.}, leftmargin=1.6em, itemsep=5pt]
 
-\paragraph{Aim 3: the cost of assuming a Gaussian (months 7-8; RQ2).}
-Measure how far real embeddings depart from Gaussian, then compare scFID
-against kernel MMD, sliced Wasserstein and energy distance on the Aim 2 panel.
-C2S-Scale reports MMD and Wasserstein next to scFID in Figures 6C and 6E,
-which gives a ready-made check: where all three agree the assumption is
-harmless, and where they disagree we learn what it costs on the actual
-benchmarks.
+\item \textbf{The error and the resolution limit.} Finding 4 establishes the
+floor in scGPT space on one dataset. This aim extends that sweep across
+datasets (the immune atlas, SciPlex3~\cite{srivatsan2020},
+CINEMA-OT~\cite{dong2023}) and across the full atlas rather than a
+60{,}000-cell subset, and tests how the floor varies with cell type and tissue
+rather than within the single largest population. Deliverable: a table giving,
+for a stated number of cells per condition, the smallest scFID difference that
+can be believed.
 
-\paragraph{Aim 4: corrections and a reporting standard (months 9-12; RQ3).}
-Evaluate Relative Taylor Debiasing and order-$k$
-extrapolation~\cite{sampleoptimal2026}, the exact
+\item \textbf{Embedder dependence and biological response.} Rank a panel of
+generators of graded quality under scGPT, Geneformer, scVI and PCA in turn,
+and test whether dividing by each embedder's own floor restores a stable
+ranking. Then use SciPlex3's dose series as an independent severity scale: a
+metric that measures biological fidelity should rise with dose. Cytotoxic
+compounds kill cells, so higher doses have fewer of them; every dose is
+therefore subsampled to a common $n$ and the curve repeated at several $n$.
+Worth stating once: scGPT is both the feature extractor for scFID and one of
+the baselines it is used to beat.
+
+\item \textbf{The cost of assuming a Gaussian.} Measure how far real
+embeddings depart from Gaussian, then compare scFID against kernel MMD,
+sliced Wasserstein and energy distance on the Aim 2 panel. C2S-Scale reports
+MMD and Wasserstein next to scFID in Figures 6C and 6E, which gives a
+ready-made check: where all three agree the assumption is harmless, and where
+they disagree we learn what it costs on the actual benchmarks.
+
+\item \textbf{Corrections and a reporting standard.} Evaluate Relative Taylor
+Debiasing and order-$k$ extrapolation~\cite{sampleoptimal2026}, the exact
 estimator~\cite{unbiasedfid2026} wherever $n \geq 2d+1$ allows, and
 Ledoit-Wolf shrinkage for the case $d > n$. All four are implemented. Then
 test our own idea: since a 512-dimensional embedding behaves like a much
@@ -380,6 +399,8 @@ out of range. At the measured effective dimension of 189 the bar becomes 379
 rather than 1025, a real gain, though smaller than a steeper spectrum would
 give. Deliverable: a reporting standard (cells per condition, effective
 dimension, the floor, and the unit-free ratio) and the software to compute it.
+
+\end{enumerate}
 
 %====================================================================
 \section{Expected Outcomes}
@@ -418,7 +439,7 @@ the single-cell field has begun to rely on, and the code to apply it.
   available from Dryad. Every preliminary result above comes from real data.
   No new experiments and no patient data are needed.
   \item \textbf{scGPT extraction is working.} The official checkpoint runs on
-  our GPU cluster and has produced the embeddings behind Finding 6. The
+  our GPU cluster and has produced the embeddings behind Finding 4. The
   embedder is pluggable, so Geneformer and scVI slot in the same way.
   \item \textbf{C2S-Scale checkpoints may be too large for our compute.}
   Aims 1, 3 and 4 need no generative model at all, and Aim 2's panel is built
