@@ -231,9 +231,9 @@ Two results follow (Fig.~\ref{fig:spread}). First, those four perfect
 generators, identical by construction, receive scFID values spanning $2.32$ at
 $n=50$ and $0.19$ at $n=800$. That spread, rather than the height of the error,
 is what limits resolution: it is the gap below which two models cannot be
-distinguished for any reason connected to quality. Expressed in the same units,
-it is larger at small $n$ than the published gaps of $0.0046$ and $0.011$ that
-this metric is used to support.
+distinguished for any reason connected to quality. These are PCA units and so
+cannot be set against a published value directly; Finding 6 makes that
+comparison in scGPT's own units.
 
 Second, and worse: at $n=50$, generators with 10\% and 25\% of their variance
 removed score $48.9 \pm 5.9$ and $49.1 \pm 7.8$, \textbf{below every one of the
@@ -294,6 +294,51 @@ should rise from left to right. Dashed line: the null floor at the same $n$
 from Fig.~\ref{fig:floor}A.}
 \label{fig:dose}
 \end{figure}
+
+\paragraph{Finding 6: in scGPT's own units, the floor is larger than the
+published gaps.} Findings 1 to 5 are measured in PCA units, which cannot be
+set against a published number. To close that gap we embedded 60{,}000 cells
+from the Dom\'inguez Conde atlas with the official whole-human scGPT
+checkpoint on a GPU, giving values directly comparable with those in the
+paper. Of the atlas genes, 24{,}088 of 35{,}469 (67.9\%) matched the model
+vocabulary. We then repeated the null construction of Finding 1 within the
+largest cell type, where the true distance is zero.
+
+\begin{center}
+\begin{tabular}{rrl}
+\toprule
+$n$ & scFID (true value $0$) & exceeds \\
+\midrule
+25   & $0.0194 \pm 0.0037$ & both gaps \\
+50   & $0.0120 \pm 0.0018$ & both gaps \\
+100  & $0.0071 \pm 0.0014$ & the $0.0046$ gap \\
+200  & $0.0037 \pm 0.0005$ & neither \\
+1025 & $0.0008 \pm 0.0001$ & neither \\
+\bottomrule
+\end{tabular}
+\captionof{table}{The null floor in scGPT units, against the two gaps the
+paper reports: $0.0046$ between GRPO and SFT (Fig.~6D) and $0.011$ between the
+410M and 1B models (Fig.~6E).}
+\label{tab:scgpt}
+\end{center}
+
+At 50 cells the floor is $0.0120$, larger than both published gaps; at 100
+cells it is $0.0071$, still larger than the $0.0046$ one. Only beyond roughly
+150 cells does it fall below. The median group at the resolution scFID is
+actually reported has 43 cells (Table~\ref{tab:gap}). So at the deployed
+resolution, a difference the size of the published ones is smaller than what
+the metric returns when there is nothing to measure.
+
+One qualification, which cuts against our own framing. In scGPT space the
+effective dimension is $9.3$, not the $189$ we measured for PCA: these
+embeddings are far more anisotropic, so the $\Theta(d^2/n)$ argument is much
+weaker here than $d=512$ would suggest. The floor is nonetheless the size
+reported above, measured rather than predicted, and the empirical comparison
+does not depend on the theory. Separately, the unit-free ratio of Finding 4
+comes to $0.0073$ at $n=1025$ in scGPT units against $0.0069$ in PCA units,
+two embeddings of very different scale and anisotropy agreeing to within 6\%.
+That is evidence the normalisation we propose in Aim 3 travels between
+embeddings, which is the property it needs to be useful.
 
 %====================================================================
 \section{Research Plan}

@@ -1,0 +1,7 @@
+{
+  "provenance": "conde2022_subset60k.h5ad (60,000 cells), scGPT-512",
+  "shape": [
+    60000,
+    512
+  ]
+}
