@@ -3,7 +3,7 @@
 \usepackage[utf8]{inputenc}
 \usepackage[T1]{fontenc}
 \usepackage{lmodern}
-\usepackage[margin=2.4cm]{geometry}
+\usepackage[margin=2.15cm]{geometry}
 \usepackage{amsmath,amssymb}
 \usepackage{graphicx}
 \usepackage{booktabs}
@@ -12,12 +12,14 @@
 \usepackage[hidelinks]{hyperref}
 \usepackage{microtype}
 \usepackage{enumitem}
+\usepackage{multicol}
 
 \captionsetup{font=small,labelfont=bf}
 \setlist{nosep,leftmargin=*}
 
-\title{\vspace{-1.5cm}\bfseries The Resolution Limit of scFID\\
-\large Calibrating Fr\'echet-Distance Evaluation for Single-Cell Generative Models}
+\title{\vspace{-1.5cm}\bfseries Can scFID Tell Two Good Models Apart?\\
+\large Measuring the resolution limit of Fr\'echet-distance evaluation
+for single-cell generative models}
 
 \author{Rotem Arie \quad Itay Meerzon \quad Ron Ben Israel \\[2pt] \small Team 3 \quad Computational Oncology 2026/27}
 \date{\small\today}
@@ -25,6 +27,35 @@
 \begin{document}
 \maketitle
 \vspace{-0.8cm}
+
+\begin{center}
+\begin{minipage}{0.93\textwidth}
+\small
+\noindent\textbf{Extends:} Rizvi et al., ``Scaling Large Language Models for
+Next-Generation Single-Cell Analysis'' (C2S-Scale)~\cite{rizvi2025}. We take
+their evaluation metric (scFID) as the method, ask whether it can resolve the
+differences their conclusions rest on, and answer it on the datasets they
+used.
+
+\medskip
+\noindent\textbf{Abstract.} C2S-Scale generates single cells and scores them
+with scFID, a Fr\'echet distance computed on scGPT embeddings. Its published
+validation separates cell types on groups of thousands of cells; its reported
+evaluations compare models on groups with a median of 43. Fr\'echet distance
+is biased upward at a rate of $\Theta(d^2/n)$, and the one exact correction
+needs $n \geq 2d+1 = 1025$ cells, which 87\% of the evaluated conditions do
+not have. We measured what scFID returns when the true distance is zero.
+In the paper's own embedding space the answer is $0.0120$ at $n=50$ and
+$0.0071$ at $n=100$, both larger than the $0.0046$ and $0.011$ gaps the paper
+draws conclusions from; the error does not cancel between models, and at these
+sample sizes a deliberately collapsed generator can outscore a perfect one. We
+propose a one-year study to map this resolution limit across datasets and
+embedders, test which published corrections survive at realistic cell counts,
+and deliver a reporting standard so that a published scFID comes with the
+smallest difference it can support.
+\end{minipage}
+\end{center}
+\medskip
 
 %====================================================================
 \section{Background}
@@ -62,10 +93,9 @@ scFID carries real weight in the paper. It scores the perturbation benchmarks
 of Figures~6C and~6E, it is the metric by which the reinforcement-learning
 stage is declared an improvement (Fig.~6D), and perturbation performance
 enters the headline model comparison of Figure~1A as $\exp(-\mathrm{scFID})$.
-For completeness: scFID is \emph{not} the training reward, which is a negative
-mean squared error for the cytokine task and Kendall's $\tau$ for L1000.
-But reward and evaluation are computed in the same scGPT space, so the model is
-tuned and judged through the same lens.
+It is \emph{not} the training reward (that is a negative mean squared error,
+and Kendall's $\tau$ for L1000), but reward and evaluation share the same
+scGPT space, so the model is tuned and judged through the same lens.
 
 %====================================================================
 \section{The Gap}
@@ -130,27 +160,22 @@ cells per population. Our contribution is to measure that bias, compare it
 against the published gaps, and test which corrections remove it.
 
 %====================================================================
-\section{Research Questions}
+\section{Central Question and Hypothesis}
 %====================================================================
 
-\begin{description}
-  \item[RQ1] \textbf{How large is the error, and does it cancel?} What does
-  scFID report when the true answer is zero, at the cell counts and dimensions
-  actually used? And since every comparison is a difference between two
-  models scored against one reference, does that error cancel in the
-  subtraction, or does it survive and set a floor on what can be resolved?
+\noindent\textbf{Central question.} At the number of cells per condition
+where scFID is actually reported, what is the smallest difference between two
+models that the metric can resolve, and is it smaller or larger than the
+differences C2S-Scale draws conclusions from?
 
-  \item[RQ2] \textbf{Is scFID measuring biology?} Three ways to ask the same
-  question: does the ranking of generators survive a change of embedder
-  (scGPT, Geneformer, scVI, PCA); what does the single-Gaussian assumption
-  cost on embeddings that are not Gaussian; and does the score rise with drug
-  dose, a severity scale we know independently?
-
-  \item[RQ3] \textbf{Can it be repaired, and what should be reported?} Which
-  of the published corrections work at realistic cell counts, can the
-  embedding's low effective dimension bring the exact estimator within reach,
-  and what minimum set of numbers should accompany any published scFID?
-\end{description}
+\smallskip
+\noindent\textbf{Hypothesis.} The answer is graded rather than all-or-nothing.
+We expect scFID to separate good generators from bad ones with a wide margin
+to spare, and to be unable to resolve the fine comparisons, because the
+estimator's upward bias at these sample sizes is of the same order as those
+gaps and does not cancel when two models are scored against one reference. If
+so, the remedy is not a new metric but a calibration: report the floor
+alongside the value, and correct where the sample size allows.
 
 %====================================================================
 \section{Preliminary Results}
@@ -163,7 +188,7 @@ figure-building step refuses to run on any result not traceable to real data.
 
 \begin{figure}[!tb]
 \centering
-\includegraphics[width=0.82\textwidth]{../code/figures/fig1_resolution_gap.pdf}
+\includegraphics[width=0.74\textwidth]{../code/figures/fig1_resolution_gap.pdf}
 \caption{\textbf{scFID was validated at one level and is used at another.}
 \textbf{(A)} Median cells per group on the authors' own validation dataset, at
 the level of their control analysis (cell type) and at the level of their
@@ -247,13 +272,12 @@ reported value is $68.1$ against a floor of $55.6$, so \textbf{82\% of what is
 reported is estimator error}, and at $n=100$ it is 75\%. The dose signal is a
 small residue on top of a much larger bias.
 
-Three caveats, since this result is the least settled of the four. SciPlex3
-uses four doses per compound, so a rank correlation over four points is coarse
-and a single swap moves it a long way. We subsampled to 60{,}000 cells to keep
-PCA tractable on a laptop, which costs cells per dose. And several curves run
-\emph{downward}, which is biologically backwards and may indicate that
-high-dose cells, having lower complexity, produce a smaller covariance term.
-Settling that is the first task of Aim 2, not a conclusion we draw here.
+Three caveats, since this is the least settled of the four results. A rank
+correlation over four dose points is coarse, and one swap moves it a long way.
+We subsampled to 60{,}000 cells to keep PCA tractable, which costs cells per
+dose. And several curves run \emph{downward}, which is biologically backwards
+and may mean high-dose cells, having lower complexity, give a smaller
+covariance term. Settling that is the first task of Aim 2.
 
 \item \textbf{In scGPT's own units, the floor is larger than the published
 gaps.} Findings 1 to 3 are in PCA units, which cannot be set against a
@@ -306,7 +330,7 @@ and 1B models (Fig.~6E).}
 
 \begin{figure}[!tb]
 \centering
-\includegraphics[width=0.82\textwidth]{../code/figures/fig2_floor.pdf}
+\includegraphics[width=0.74\textwidth]{../code/figures/fig2_floor.pdf}
 \caption{\textbf{What scFID reports when the true answer is zero.}
 \textbf{(A)} Against sample size, at $d=50$. \textbf{(B)} Against embedding
 dimension, at $n=200$; open squares mark rank-deficient settings. Error bars
@@ -316,7 +340,7 @@ are one standard deviation over 30 repetitions.}
 
 \begin{figure}[!tb]
 \centering
-\includegraphics[width=0.82\textwidth]{../code/figures/fig3_bias_spread.pdf}
+\includegraphics[width=0.74\textwidth]{../code/figures/fig3_bias_spread.pdf}
 \caption{\textbf{The error does not cancel between generators.} \textbf{(A)}
 Four perfect generators (circles, true distance zero) against a collapsed
 generator (triangles). In the shaded region the collapsed generator scores
@@ -327,7 +351,7 @@ which is what sets the resolution limit.}
 
 \begin{figure}[!tb]
 \centering
-\includegraphics[width=\textwidth]{../code/figures/fig5_dose_response.pdf}
+\includegraphics[width=0.92\textwidth]{../code/figures/fig5_dose_response.pdf}
 \caption{\textbf{scFID against drug dose on SciPlex3.} Five best-powered
 compounds, cells matched across doses, one panel per sample size. A metric
 tracking biological severity should rise from left to right. Dashed line: the
@@ -336,120 +360,153 @@ height of every curve sits above it.}
 \label{fig:dose}
 \end{figure}
 
-\paragraph{What this adds up to.} At the sample sizes where scFID is actually
-reported, most of what it returns is estimator error rather than biology, and
-that holds in PCA units and in scGPT's own units alike. The error does not
-cancel when two models are compared, so it limits model-against-model claims
-and not merely absolute values, and in the range that matters it can rank a
-collapsed generator above a perfect one. Measured in the paper's own units,
-the floor at those sample sizes is larger than the two gaps the paper's finer
+\paragraph{What this adds up to.} At the sample sizes where scFID is
+reported, most of what it returns is estimator error rather than biology, in
+PCA units and in scGPT's own units alike; the error does not cancel between
+models; and the floor is larger than the two gaps the paper's finer
 conclusions rest on.
 
 What this does \emph{not} show is that scFID is broken. Its large separations
 are safe by a wide margin, and its published validation stands at the
 resolution it was run at. The problem is narrower and more fixable: the metric
 is being read at a resolution where nobody has established that it has any.
-What is missing is not a replacement metric but a calibration, a way to report
-the floor alongside the value, and a test of which corrections survive at
-realistic cell counts. That is what the four aims below do.
+What is missing is not a replacement metric but a calibration, which is what
+the four aims below build.
 
 %====================================================================
 \section{Research Plan}
 %====================================================================
 
 The four aims run in sequence over one year, each building on the one before.
-Numbers below refer to them as Aim 1 to Aim 4.
 
 \begin{enumerate}[label=\textbf{\arabic*.}, leftmargin=1.6em, itemsep=5pt]
 
-\item \textbf{The error and the resolution limit.} Finding 4 establishes the
-floor in scGPT space on one dataset. This aim extends that sweep across
-datasets (the immune atlas, SciPlex3~\cite{srivatsan2020},
-CINEMA-OT~\cite{dong2023}) and across the full atlas rather than a
-60{,}000-cell subset, and tests how the floor varies with cell type and tissue
-rather than within the single largest population. Deliverable: a table giving,
-for a stated number of cells per condition, the smallest scFID difference that
-can be believed.
+\item \textbf{The error and the resolution limit.}
+\emph{Rationale:} Finding 4 measures the floor in scGPT space on one dataset,
+in one cell type, on a 60{,}000-cell subset. A resolution limit is only useful
+if it holds generally.
+\emph{Method:} Repeat the null construction across the full immune atlas,
+SciPlex3~\cite{srivatsan2020} and CINEMA-OT~\cite{dong2023}, across cell types
+and tissues rather than the largest population alone, and across scGPT, scVI
+and PCA.
+\emph{Expected outcome:} A lookup table giving, for a stated number of cells
+per condition and a stated embedder, the smallest scFID difference that can be
+believed. We expect the floor to vary with cell type, since it is driven by
+the covariance of the population being scored.
 
-\item \textbf{Embedder dependence and biological response.} Rank a panel of
-generators of graded quality under scGPT, Geneformer, scVI and PCA in turn,
-and test whether dividing by each embedder's own floor restores a stable
-ranking. Then use SciPlex3's dose series as an independent severity scale: a
-metric that measures biological fidelity should rise with dose. Cytotoxic
-compounds kill cells, so higher doses have fewer of them; every dose is
-therefore subsampled to a common $n$ and the curve repeated at several $n$.
-Worth stating once: scGPT is both the feature extractor for scFID and one of
-the baselines it is used to beat.
+\item \textbf{Embedder dependence and biological response.}
+\emph{Rationale:} If a ranking of generators changes when the feature
+extractor changes, the ranking is a property of the embedding, not of the
+models.
+\emph{Method:} Rank a panel of generators of graded quality under scGPT,
+Geneformer, scVI and PCA in turn, and test whether dividing by each embedder's
+own floor restores a stable ranking. Then use SciPlex3's dose series as an
+independent severity scale. Cytotoxic compounds kill cells, so higher doses
+have fewer of them; every dose is subsampled to a common $n$ and the curve
+repeated at several $n$.
+\emph{Expected outcome:} Rankings that disagree across embedders in raw units
+and agree after normalisation. Worth stating once: scGPT is both the feature
+extractor for scFID and one of the baselines it is used to beat.
 
-\item \textbf{The cost of assuming a Gaussian.} Measure how far real
-embeddings depart from Gaussian, then compare scFID against kernel MMD,
-sliced Wasserstein and energy distance on the Aim 2 panel. C2S-Scale reports
-MMD and Wasserstein next to scFID in Figures 6C and 6E, which gives a
-ready-made check: where all three agree the assumption is harmless, and where
-they disagree we learn what it costs on the actual benchmarks.
+\item \textbf{The cost of assuming a Gaussian.}
+\emph{Rationale:} scFID fits one Gaussian per population. Real embeddings are
+multimodal, and the cost of that assumption has never been measured here.
+\emph{Method:} Measure the departure from Gaussian, then compare scFID against
+kernel MMD, sliced Wasserstein and energy distance on the Aim 2 panel.
+C2S-Scale reports MMD and Wasserstein beside scFID in Figures 6C and 6E, which
+gives a ready-made check.
+\emph{Expected outcome:} Where all three metrics agree the assumption is
+harmless; where they diverge we learn what it costs, on the paper's own
+benchmarks rather than on simulated data.
 
-\item \textbf{Corrections and a reporting standard.} Evaluate Relative Taylor
-Debiasing and order-$k$ extrapolation~\cite{sampleoptimal2026}, the exact
+\item \textbf{Corrections and a reporting standard.}
+\emph{Rationale:} A measured floor is only half an answer if the bias can be
+removed.
+\emph{Method:} Evaluate Relative Taylor Debiasing and order-$k$
+extrapolation~\cite{sampleoptimal2026}, the exact
 estimator~\cite{unbiasedfid2026} wherever $n \geq 2d+1$ allows, and
-Ledoit-Wolf shrinkage for the case $d > n$. All four are implemented. Then
-test our own idea: since a 512-dimensional embedding behaves like a much
-smaller one, projecting to a width chosen from the spectrum lowers the $2d+1$
-bar and can bring the exact estimator within reach for conditions where it was
-out of range. At the measured effective dimension of 189 the bar becomes 379
-rather than 1025, a real gain, though smaller than a steeper spectrum would
-give. Deliverable: a reporting standard (cells per condition, effective
-dimension, the floor, and the unit-free ratio) and the software to compute it.
+Ledoit-Wolf shrinkage for $d > n$; all four are implemented. Then test our own
+idea: since the embedding behaves like a much smaller one, projecting to a
+width chosen from the spectrum lowers the $2d+1$ bar. At the measured
+effective dimension of 189 the bar falls from 1025 to 379.
+\emph{Expected outcome:} A ranked account of which corrections survive at
+realistic cell counts, and a reporting standard (cells per condition,
+effective dimension, the floor, the unit-free ratio) with software to compute
+it.
 
 \end{enumerate}
 
 %====================================================================
-\section{Expected Outcomes}
+\section{Expected Outcomes and Significance}
 %====================================================================
 
 The study is informative whichever way it comes out, which is its main
-methodological strength.
-
-We expect a graded answer. Large gaps are almost certainly safe: C2S-Scale's
-$0.054$ against scGen's $0.959$ is some twenty times any plausible error, and
-no amount of estimator bias overturns it. The fine comparisons are the ones at
-risk, namely the reinforcement-learning improvement and the model-size
-comparison, whose gaps are two orders of magnitude smaller than the separations
-the metric was validated on.
-
-If scFID turns out to behave well at the cell counts actually used, C2S-Scale's
-generative claims gain an independent check they currently lack, and the field
-gets a calibration curve for a metric it is adopting without one.
-
-If it turns out to behave badly, two things follow. Published comparisons need
-revisiting at matched sample sizes with a stated resolution limit. And the fact
-that the metric can rank a collapsed generator above a perfect one at small $n$
-bears on how any improvement in that range should be read, including
-improvements obtained by tuning in the same space the metric is computed in.
-
-Either way the product is the same: a tested reporting standard for a metric
-the single-cell field has begun to rely on, and the code to apply it.
-
-%====================================================================
-\section{Feasibility and Risks}
-%====================================================================
+methodological strength. If scFID behaves well at the cell counts actually
+used, C2S-Scale's generative claims gain an independent check they currently
+lack. If it behaves badly, the fine comparisons need revisiting at matched
+sample sizes. Either way the deliverables are the same:
 
 \begin{itemize}
-  \item \textbf{The data exist and have been opened.} The immune atlas
-  (329{,}762 cells) and SciPlex3 are downloaded and checked; CINEMA-OT is
-  available from Dryad. Every preliminary result above comes from real data.
-  No new experiments and no patient data are needed.
-  \item \textbf{scGPT extraction is working.} The official checkpoint runs on
-  our GPU cluster and has produced the embeddings behind Finding 4. The
-  embedder is pluggable, so Geneformer and scVI slot in the same way.
-  \item \textbf{C2S-Scale checkpoints may be too large for our compute.}
-  Aims 1, 3 and 4 need no generative model at all, and Aim 2's panel is built
-  from graded degradations of real data, with model-generated cells an
-  improvement rather than a requirement.
-  \item \textbf{The bias may turn out to be negligible on scGPT embeddings.}
-  That is a result, not a failure, and Aims 2 to 4 proceed unchanged.
+  \item \textbf{A resolution limit for scFID.} The first calibration of this
+  metric on single-cell data: for a given embedder and a given number of cells
+  per condition, the smallest difference that can be believed.
+  \item \textbf{A verdict on the published gaps.} C2S-Scale's large
+  separations are almost certainly safe, at roughly twenty times any plausible
+  error. The reinforcement-learning improvement and the model-size comparison
+  are two orders of magnitude finer, and our preliminary numbers put them
+  below the floor at the sample sizes used.
+  \item \textbf{A warning about tuning in the evaluation space.} A metric that
+  can rank a collapsed generator above a perfect one bears on how any
+  improvement in that range should be read, the more so when the model is
+  tuned in the same embedding the metric is computed in.
+  \item \textbf{A reporting standard and the software for it.} Cells per
+  condition, effective dimension, the floor, and the unit-free ratio, so that
+  a published scFID arrives with the evidence needed to interpret it.
+\end{itemize}
+
+Beyond C2S-Scale, Fr\'echet distances are being adopted across single-cell
+generative modelling on the strength of their record in image generation,
+where sample sizes are far larger relative to the feature dimension. The
+calibration this project produces transfers to any of them.
+
+%====================================================================
+\section{Feasibility, Pitfalls and Mitigations}
+%====================================================================
+
+\noindent\textbf{Feasibility.} All data are public and already downloaded and
+opened: the immune atlas (329{,}762 cells), SciPlex3 (799{,}317), and
+CINEMA-OT from Dryad. Every preliminary result above comes from real data. No
+new experiments and no patient data are required. scGPT extraction is working:
+the official whole-human checkpoint runs on our GPU cluster and produced the
+embeddings behind Finding 4 in under three hours. No foundation model is
+retrained at any point; all four aims use frozen encoders and estimators that
+run on one GPU or a laptop. The analysis code, the four corrections and the
+cluster jobs are written and tested.
+
+\smallskip
+\noindent\textbf{Pitfalls.}
+\begin{itemize}
+  \item \emph{The bias may be negligible on scGPT embeddings.} Their effective
+  dimension is 9.3, far below the nominal 512, which weakens the theoretical
+  argument. \textbf{Mitigation:} the floor is measured, not predicted, and
+  Finding 4 shows it already exceeds the published gaps; a negative result
+  here is a publishable calibration, and Aims 2 to 4 proceed unchanged.
+  \item \emph{C2S-Scale checkpoints may be too large for our compute.}
+  \textbf{Mitigation:} Aims 1, 3 and 4 need no generative model at all, and
+  Aim 2's panel is built from graded degradations of real data, with
+  model-generated cells an improvement rather than a requirement.
+  \item \emph{Floors measured on one cell type may not generalise.}
+  \textbf{Mitigation:} Aim 1 is designed around exactly this, sweeping cell
+  types and tissues; if floors prove strongly population-specific, that is
+  itself the result and strengthens the case for reporting one per condition.
+  \item \emph{The dose-response result rests on four dose points and a
+  subsample.} \textbf{Mitigation:} Aim 2 repeats it on the full dataset at
+  several matched sample sizes, and treats the downward-running curves as a
+  question to settle rather than a finding to report.
 \end{itemize}
 
 %====================================================================
+\begin{multicols}{2}
 \begin{thebibliography}{99}
 \footnotesize
 \setlength{\itemsep}{1pt}
@@ -529,5 +586,6 @@ outperform simple linear baselines.
 \newblock \emph{Nature Methods}, 2025.
 
 \end{thebibliography}
+\end{multicols}
 
 \end{document}
