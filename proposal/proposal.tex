@@ -35,24 +35,24 @@ for single-cell generative models}
 Next-Generation Single-Cell Analysis'' (C2S-Scale)~\cite{rizvi2025}. We take
 their evaluation metric (scFID) as the method, ask whether it can resolve the
 differences their conclusions rest on, and answer it on the datasets they
-used.
+used. All analysis code, the experiments behind every figure and the cluster
+jobs are at \url{https://github.com/rotemarie/scfid-calibration}.
 
 \medskip
 \noindent\textbf{Abstract.} C2S-Scale generates single cells and scores them
 with scFID, a Fr\'echet distance computed on scGPT embeddings. Its published
 validation separates cell types on groups of thousands of cells; its reported
 evaluations compare models on groups with a median of 43. Fr\'echet distance
-is biased upward at a rate of $\Theta(d^2/n)$, and the one exact correction
-needs $n \geq 2d+1 = 1025$ cells, which 87\% of the evaluated conditions do
-not have. We measured what scFID returns when the true distance is zero.
-In the paper's own embedding space the answer is $0.0120$ at $n=50$ and
-$0.0071$ at $n=100$, both larger than the $0.0046$ and $0.011$ gaps the paper
-draws conclusions from; the error does not cancel between models, and at these
-sample sizes a deliberately collapsed generator can outscore a perfect one. We
-propose a one-year study to map this resolution limit across datasets and
-embedders, test which published corrections survive at realistic cell counts,
-and deliver a reporting standard so that a published scFID comes with the
-smallest difference it can support.
+is biased upward at $\Theta(d^2/n)$, and the one exact correction needs
+$n \geq 2d+1 = 1025$ cells, which 87\% of the evaluated conditions lack. We
+measured what scFID returns when the true distance is zero: in the paper's own
+embedding space, $0.0120$ at $n=50$ and $0.0071$ at $n=100$, both larger than
+the $0.0046$ and $0.011$ gaps it draws conclusions from. The error does not
+cancel between models, and at these sample sizes a deliberately collapsed
+generator can outscore a perfect one. We propose a one-year study to map this
+resolution limit across datasets and embedders, test which corrections survive
+at realistic cell counts, and deliver a reporting standard so that a published
+scFID comes with the smallest difference it can support.
 \end{minipage}
 \end{center}
 \medskip
@@ -508,82 +508,82 @@ cluster jobs are written and tested.
 %====================================================================
 \begin{multicols}{2}
 \begin{thebibliography}{99}
-\footnotesize
+\scriptsize
 \setlength{\itemsep}{1pt}
 \setlength{\parskip}{0pt}
 
 \bibitem{rizvi2025}
 S.~A. Rizvi, D.~Levine, \ldots, D.~van Dijk.
-\newblock Scaling Large Language Models for Next-Generation Single-Cell Analysis.
-\newblock \emph{bioRxiv} 2025.04.14.648850.
+Scaling Large Language Models for Next-Generation Single-Cell Analysis.
+\emph{bioRxiv} 2025.04.14.648850.
 
 \bibitem{levine2024}
 D.~Levine, A.~H. de Oliveira Fonseca, \ldots, R.~M. Dhodapkar.
-\newblock Cell2Sentence: Teaching Large Language Models the Language of Biology.
-\newblock 2024.
+Cell2Sentence: Teaching Large Language Models the Language of Biology.
+2024.
 
 \bibitem{heusel2017}
 M.~Heusel, H.~Ramsauer, T.~Unterthiner, B.~Nessler, S.~Hochreiter.
-\newblock GANs Trained by a Two Time-Scale Update Rule Converge to a Local Nash
+GANs Trained by a Two Time-Scale Update Rule Converge to a Local Nash
 Equilibrium.
-\newblock \emph{NeurIPS}, 2017.
+\emph{NeurIPS}, 2017.
 
 \bibitem{cui2024}
 H.~Cui, C.~Wang, H.~Maan, \ldots, B.~Wang.
-\newblock scGPT: toward building a foundation model for single-cell multi-omics
+scGPT: toward building a foundation model for single-cell multi-omics
 using generative AI.
-\newblock \emph{Nature Methods}, 2024.
+\emph{Nature Methods}, 2024.
 
 \bibitem{conde2022}
 C.~Dom\'inguez Conde, C.~Xu, \ldots, S.~A. Teichmann.
-\newblock Cross-tissue immune cell analysis reveals tissue-specific features in
+Cross-tissue immune cell analysis reveals tissue-specific features in
 humans.
-\newblock \emph{Science}, 376(6594):eabl5197, 2022.
+\emph{Science}, 376(6594):eabl5197, 2022.
 
 \bibitem{histofid2026}
 S.~Bhat, D.~Lalwani, et al.
-\newblock HistoFID: Calibrating Fr\'echet-distance evaluation across pathology
+HistoFID: Calibrating Fr\'echet-distance evaluation across pathology
 foundation models.
-\newblock \emph{NeurIPS}, 2026. \texttt{arXiv:2607.20584}.
+\emph{NeurIPS}, 2026. \texttt{arXiv:2607.20584}.
 
 \bibitem{unbiasedfid2026}
 L.~Odunlami.
-\newblock Unbiased Estimation of the Fr\'echet Inception Distance Between
+Unbiased Estimation of the Fr\'echet Inception Distance Between
 Gaussian Feature Distributions.
-\newblock \texttt{arXiv:2612.19971}, 2026.
+\texttt{arXiv:2612.19971}, 2026.
 
 \bibitem{sampleoptimal2026}
 Z.~Chen, J.~Li.
-\newblock Sample-Optimal Estimation of the Fr\'echet Inception Distance.
-\newblock \texttt{arXiv:2610.07114}, 2026.
+Sample-Optimal Estimation of the Fr\'echet Inception Distance.
+\texttt{arXiv:2610.07114}, 2026.
 
 \bibitem{mejia2025}
 G.~M. Mejia, H.~E. Miller, et al.
-\newblock Diversity by Design: Addressing Mode Collapse Improves scRNA-seq
+Diversity by Design: Addressing Mode Collapse Improves scRNA-seq
 Perturbation Modeling on Well-Calibrated Metrics.
-\newblock \emph{ICML}, 2025. \texttt{arXiv:2506.22641}.
+\emph{ICML}, 2025. \texttt{arXiv:2506.22641}.
 
 \bibitem{principled2026}
 Towards Principled Evaluation of Single-Cell Perturbation Prediction Models.
-\newblock \emph{bioRxiv} 2026.07.23.740433.
+\emph{bioRxiv} 2026.07.23.740433.
 
 \bibitem{dong2023}
 M.~Dong, B.~Wang, J.~Wei, \ldots, D.~van Dijk.
-\newblock Causal identification of single-cell experimental perturbation
+Causal identification of single-cell experimental perturbation
 effects with CINEMA-OT.
-\newblock \emph{Nature Methods}, 20(11):1769-1779, 2023.
+\emph{Nature Methods}, 20(11):1769-1779, 2023.
 
 \bibitem{srivatsan2020}
 S.~R. Srivatsan, J.~L. McFaline-Figueroa, \ldots, C.~Trapnell.
-\newblock Massively multiplex chemical transcriptomics at single-cell
+Massively multiplex chemical transcriptomics at single-cell
 resolution.
-\newblock \emph{Science}, 367(6473):45-51, 2020.
+\emph{Science}, 367(6473):45-51, 2020.
 
 \bibitem{ahlmann2025}
 C.~Ahlmann-Eltze, W.~Huber, S.~Anders.
-\newblock Deep-learning-based gene perturbation effect prediction does not yet
+Deep-learning-based gene perturbation effect prediction does not yet
 outperform simple linear baselines.
-\newblock \emph{Nature Methods}, 2025.
+\emph{Nature Methods}, 2025.
 
 \end{thebibliography}
 \end{multicols}
